@@ -316,4 +316,6 @@ export default function App() {
       `}</style>
     </div>
   );
-}
+}git add .
+git commit -m "screenshot upload + mobile nav"
+git push
