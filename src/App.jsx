@@ -136,76 +136,19 @@ export default function App() {
     setResult(null);
 
     try {
-      if (inputMode==="image" && image) {
-        // ── STEP 1: Read the screenshot with Claude Vision ────────────────
-        setLoadMsg("Reading your screenshot…");
-        const visionRes = await fetch("https://api.anthropic.com/v1/messages", {
-          method:"POST",
-          headers:{"Content-Type":"application/json"},
-          body: JSON.stringify({
-            model:"claude-sonnet-4-20250514",
-            max_tokens:1000,
-            system:"You are a conversation extractor. Extract the conversation from this screenshot as plain text, preserving who said what. Format as:\nPerson A: message\nPerson B: message\nReturn ONLY the conversation text, nothing else.",
-            messages:[{ role:"user", content:[
-              { type:"image", source:{ type:"base64", media_type:"image/jpeg", data:image }},
-              { type:"text",  text:"Extract this conversation as plain text." }
-            ]}],
-          }),
-        });
-        const visionData = await visionRes.json();
-        const extractedConv = visionData?.content?.[0]?.text || "";
-
-        // ── STEP 2: Analyze the extracted conversation ────────────────────
-        setLoadMsg("Analyzing the conversation…");
-        const analyzeRes = await fetch("https://api.anthropic.com/v1/messages", {
-          method:"POST",
-          headers:{"Content-Type":"application/json"},
-          body: JSON.stringify({
-            model:"claude-sonnet-4-20250514",
-            max_tokens:1000,
-            system:`You are TextElixir, an expert at reading conversations and crafting perfect replies.
-Analyze the conversation and respond ONLY with valid JSON in this exact shape:
-{"read":"...","communicates":"...","strategy":"...","replies":{"confident":"...","warm":"...","third":"...","thirdLabel":"Flirty or Professional","thirdIcon":"💋 or 🌟"}}
-- read: 2-3 sentence read of tone, engagement, momentum
-- communicates: how the last message comes across
-- strategy: specific, actionable next move
-- replies: 3 natural human-sounding replies
-Person context: ${person||"unknown"}. Goal: ${goal||"unspecified"}. Concern: ${concern||"none"}.`,
-            messages:[{ role:"user", content:`Conversation:\n${extractedConv}` }],
-          }),
-        });
-        const analyzeData = await analyzeRes.json();
-        const text = analyzeData?.content?.[0]?.text||"";
-        const clean = text.replace(/```json|```/g,"").trim();
-        const parsed = JSON.parse(clean);
-        setResult(parsed);
-
-      } else {
-        // ── TEXT MODE: Analyze pasted conversation ────────────────────────
-        setLoadMsg("Reading between the lines…");
-        const res = await fetch("https://api.anthropic.com/v1/messages", {
-          method:"POST",
-          headers:{"Content-Type":"application/json"},
-          body: JSON.stringify({
-            model:"claude-sonnet-4-20250514",
-            max_tokens:1000,
-            system:`You are TextElixir, an expert at reading conversations and crafting perfect replies.
-Analyze the conversation and respond ONLY with valid JSON in this exact shape:
-{"read":"...","communicates":"...","strategy":"...","replies":{"confident":"...","warm":"...","third":"...","thirdLabel":"Flirty or Professional","thirdIcon":"💋 or 🌟"}}
-- read: 2-3 sentence read of tone, engagement, momentum
-- communicates: how the last message comes across  
-- strategy: specific, actionable next move (not vague)
-- replies: 3 natural human-sounding replies, not robotic
-Person context: ${person||"unknown"}. Goal: ${goal||"unspecified"}. Concern: ${concern||"none"}.`,
-            messages:[{ role:"user", content:`Conversation:\n${conv}` }],
-          }),
-        });
-        const data = await res.json();
-        const text = data?.content?.[0]?.text||"";
-        const clean = text.replace(/```json|```/g,"").trim();
-        const parsed = JSON.parse(clean);
-        setResult(parsed);
-      }
+      setLoadMsg(inputMode==="image" ? "Reading your screenshot…" : "Reading between the lines…");
+      const res = await fetch("/api/analyze", {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({
+          conversation: inputMode==="image" ? undefined : conv,
+          image: inputMode==="image" ? image : undefined,
+          person, goal, concern,
+        }),
+      });
+      if (!res.ok) throw new Error(`API error: ${res.status}`);
+      const parsed = await res.json();
+      setResult(parsed);
     } catch(e) {
       // Fallback to mock if API fails
       setResult(getMockResult(person,goal,concern));
